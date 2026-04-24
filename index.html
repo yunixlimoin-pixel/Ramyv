@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منظومة متابعة المواضيع - جميع المواد</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, system-ui, sans-serif;
+        }
+        body {
+            background: #e9f0f5;
+            padding: 30px 20px;
+            margin: 0;
+        }
+        .table-wrapper {
+            max-width: 100%;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.15);
+            overflow-x: auto;
+            padding: 8px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.85rem;
+            min-width: 800px;
+            background: white;
+        }
+        th, td {
+            border: 2px solid #bdc4cc;
+            padding: 10px 6px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        th {
+            background-color: #2c4f6e;
+            color: white;
+            font-weight: bold;
+        }
+        .subject-main-header {
+            background-color: #1e5a7a;
+            font-size: 1rem;
+        }
+        .sub-header {
+            background-color: #3a7ca5;
+            font-size: 0.8rem;
+        }
+        .year-col {
+            background-color: #f1f5f9;
+            font-weight: bold;
+            color: #1e3a5f;
+            font-size: 0.9rem;
+            width: 70px;
+        }
+        .topic-btn {
+            display: inline-block;
+            background-color: #f9fafb;
+            padding: 6px 10px;
+            border-radius: 30px;
+            border: 1px solid #bac8d9;
+            cursor: pointer;
+            font-weight: 500;
+            transition: 0.1s;
+            min-width: 75px;
+            text-align: center;
+            font-size: 0.8rem;
+        }
+        .topic-btn.checked {
+            background-color: #a5d6a5;
+            border-color: #2c6e3c;
+            text-decoration: line-through;
+            color: #1c4d2a;
+        }
+        .topic-btn:active {
+            transform: scale(0.97);
+        }
+        .actions-bar {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 30px;
+            flex-wrap: wrap;
+        }
+        button {
+            background: #2c4f6e;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 0.9rem;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.15s;
+        }
+        .reset-btn {
+            background: #b91c1c;
+        }
+        .reset-btn:hover {
+            background: #991b1b;
+        }
+        .export-btn {
+            background: #2b6e3c;
+        }
+        .export-btn:hover {
+            background: #1f532d;
+        }
+        .import-btn {
+            background: #b85c1a;
+        }
+        .import-btn:hover {
+            background: #9e4a12;
+        }
+        button:hover {
+            transform: scale(1.02);
+        }
+        .note {
+            text-align: center;
+            margin-top: 20px;
+            color: #2d4a6e;
+            font-size: 0.8rem;
+        }
+        #importFile {
+            display: none;
+        }
+        @media (max-width: 900px) {
+            .topic-btn {
+                min-width: 55px;
+                padding: 4px 6px;
+                font-size: 0.7rem;
+            }
+            th, td {
+                padding: 6px 3px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="table-wrapper">
+    <table id="masterTable">
+        <thead id="tableHeader"></thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</div>
+
+<div class="actions-bar">
+    <button class="export-btn" id="exportBtn">📥 تصدير النسخة الاحتياطية</button>
+    <button class="import-btn" id="importTriggerBtn">📤 استيراد نسخة احتياطية</button>
+    <button class="reset-btn" id="resetAllBtn">🗑️ إعادة تعيين كل التشطيبات</button>
+</div>
+<input type="file" id="importFile" accept=".json">
+<div class="note">
+    ✔️ اضغط على أي موضوع لتشطيب أو إلغاء التشطيب - الحفظ التلقائي في المتصفح<br>
+    📌 استخدم التصدير والاستيراد لنقل تقدمك بين أجهزة مختلفة
+</div>
+
+<script>
+    // ---------- المواد المطلوبة ----------
+    const subjects = [
+        { name: "العربية", topics: ["الموضوع 1", "الموضوع 2"] },
+        { name: "الفرنسية", topics: ["الموضوع 1", "الموضوع 2"] },
+        { name: "الإنجليزية", topics: ["الموضوع 1", "الموضوع 2"] },
+        { name: "الإسلامية", topics: ["الموضوع 1", "الموضوع 2"] }
+    ];
+    
+    // السنوات من 2008 إلى 2025
+    const years = [];
+    for (let y = 2008; y <= 2025; y++) {
+        years.push(y);
+    }
+
+    const STORAGE_KEY = "full_subjects_tracker_2008_2025";
+    let checkedState = {};
+
+    function loadState() {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+            try { checkedState = JSON.parse(saved); } catch(e) {}
+        }
+    }
+
+    function saveState() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(checkedState));
+    }
+
+    function getKey(subjectName, year, topicIndex) {
+        return `${subjectName}_${year}_${topicIndex}`;
+    }
+
+    function toggleTopic(subjectName, year, topicIndex) {
+        const key = getKey(subjectName, year, topicIndex);
+        checkedState[key] = !checkedState[key];
+        saveState();
+        renderTable();
+    }
+
+    function resetAll() {
+        if (confirm("هل أنت متأكد؟ سيتم مسح كل التشطيبات نهائياً.")) {
+            checkedState = {};
+            saveState();
+            renderTable();
+        }
+    }
+
+    // تصدير النسخة الاحتياطية
+    function exportBackup() {
+        const dataStr = JSON.stringify(checkedState, null, 2);
+        const blob = new Blob([dataStr], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `study_backup_${new Date().toISOString().slice(0,19)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    // استيراد النسخة الاحتياطية
+    function importBackup(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const imported = JSON.parse(e.target.result);
+                if (typeof imported === "object" && imported !== null) {
+                    checkedState = imported;
+                    saveState();
+                    renderTable();
+                    alert("تم استيراد النسخة الاحتياطية بنجاح!");
+                } else {
+                    alert("الملف غير صالح");
+                }
+            } catch(err) {
+                alert("خطأ في قراءة الملف");
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    // بناء رأس الجدول
+    function renderHeader() {
+        const thead = document.getElementById("tableHeader");
+        thead.innerHTML = "";
+        
+        const row1 = document.createElement("tr");
+        const cornerTh = document.createElement("th");
+        cornerTh.textContent = "السنة / المادة";
+        cornerTh.style.width = "80px";
+        row1.appendChild(cornerTh);
+        
+        for (let s = 0; s < subjects.length; s++) {
+            const subject = subjects[s];
+            const th = document.createElement("th");
+            th.textContent = subject.name;
+            th.colSpan = subject.topics.length;
+            th.classList.add("subject-main-header");
+            row1.appendChild(th);
+        }
+        thead.appendChild(row1);
+        
+        const row2 = document.createElement("tr");
+        const emptyTh = document.createElement("th");
+        emptyTh.style.backgroundColor = "#2c4f6e";
+        emptyTh.style.border = "2px solid #bdc4cc";
+        row2.appendChild(emptyTh);
+        
+        for (let s = 0; s < subjects.length; s++) {
+            const subject = subjects[s];
+            for (let t = 0; t < subject.topics.length; t++) {
+                const th = document.createElement("th");
+                th.textContent = subject.topics[t];
+                th.classList.add("sub-header");
+                row2.appendChild(th);
+            }
+        }
+        thead.appendChild(row2);
+    }
+
+    // بناء جسم الجدول
+    function renderBody() {
+        const tbody = document.getElementById("tableBody");
+        tbody.innerHTML = "";
+        
+        for (let y = 0; y < years.length; y++) {
+            const year = years[y];
+            const row = document.createElement("tr");
+            
+            const yearTd = document.createElement("td");
+            yearTd.className = "year-col";
+            yearTd.textContent = year;
+            row.appendChild(yearTd);
+            
+            for (let s = 0; s < subjects.length; s++) {
+                const subject = subjects[s];
+                for (let t = 0; t < subject.topics.length; t++) {
+                    const key = getKey(subject.name, year, t);
+                    const isChecked = checkedState[key] === true;
+                    
+                    const btn = document.createElement("div");
+                    btn.className = `topic-btn ${isChecked ? "checked" : ""}`;
+                    btn.textContent = subject.topics[t];
+                    
+                    btn.addEventListener("click", (function(subjName, yr, tIdx) {
+                        return function() { toggleTopic(subjName, yr, tIdx); };
+                    })(subject.name, year, t));
+                    
+                    const td = document.createElement("td");
+                    td.appendChild(btn);
+                    row.appendChild(td);
+                }
+            }
+            tbody.appendChild(row);
+        }
+    }
+    
+    function renderTable() {
+        renderHeader();
+        renderBody();
+    }
+
+    function bindEvents() {
+        document.getElementById("resetAllBtn").onclick = resetAll;
+        document.getElementById("exportBtn").onclick = exportBackup;
+        const importTrigger = document.getElementById("importTriggerBtn");
+        const importFileInput = document.getElementById("importFile");
+        importTrigger.onclick = () => importFileInput.click();
+        importFileInput.onchange = (e) => {
+            if (e.target.files.length > 0) {
+                importBackup(e.target.files[0]);
+                importFileInput.value = "";
+            }
+        };
+    }
+
+    function init() {
+        loadState();
+        renderTable();
+        bindEvents();
+    }
+    init();
+</script>
+</body>
+</html>
